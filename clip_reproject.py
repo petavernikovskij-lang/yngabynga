@@ -25,9 +25,9 @@
 import os
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator
+from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt, QTranslator
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMessageBox, QProgressDialog
 
 from .clip_reproject_dialog import ClipReprojectDialog
 from .error_handling import execute_with_feedback
@@ -184,16 +184,22 @@ class ClipReproject:
         if not self.dlg.exec_():
             return
 
-        params = {
-            "osm_folder": self.dlg.osm_path.filePath(),
-            "adm_file": self.dlg.adm_shp.filePath(),
-            "field_name": self.dlg.field_name.text().strip(),
-            "field_value": self.dlg.field_value.text().strip(),
-            "epsg_text": self.dlg.epsg_code.text().strip(),
-            "output_folder": self.dlg.result_path.filePath(),
-        }
-
-        processed_count = execute_with_feedback(self.dlg, Processor.process, params)
+        params = self.dlg.parameters()
+        progress = QProgressDialog("Обработка слоёв…", "", 0, 100, self.iface.mainWindow())
+        progress.setWindowTitle("Clip Reproject")
+        progress.setCancelButton(None)
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+        progress.show()
+        try:
+            processed_count = execute_with_feedback(
+                self.dlg, lambda p: Processor.process(p, progress), params
+            )
+        finally:
+            progress.close()
         if processed_count is None:
             return
 

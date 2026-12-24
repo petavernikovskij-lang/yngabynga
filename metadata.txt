@@ -7,7 +7,7 @@
 name=Clip Reproject
 qgisMinimumVersion=3.0
 description=Обрезка и преобразование векторных данных
-version=0.1
+version=0.3
 author=Vernikovskiy
 email=petavernikovskij@gmail.com
 

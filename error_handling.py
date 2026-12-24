@@ -20,7 +20,7 @@ def execute_with_feedback(parent, operation, params):
     try:
         result = operation(params)
     except (ValueError, FileNotFoundError) as error:
-        log_message(str(error), Qgis.Warning)
+        log_message(traceback.format_exc(), Qgis.Warning)
         QMessageBox.warning(parent, "Ошибка данных", str(error))
         return None
     except Exception as error:
