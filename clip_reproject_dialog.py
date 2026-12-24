@@ -18,7 +18,10 @@ FORM_CLASS, _ = uic.loadUiType(
 
 
 class ClipReprojectDialog(QtWidgets.QDialog, FORM_CLASS):
+    """Диалог выбора параметров геообработки."""
+
     def __init__(self, parent=None):
+        """Инициализирует интерфейс и проверку входных данных."""
         super().__init__(parent)
         self.setupUi(self)
         self.epsg_code.setValidator(QIntValidator(1, 2147483647, self))
@@ -34,6 +37,7 @@ class ClipReprojectDialog(QtWidgets.QDialog, FORM_CLASS):
         self.refresh_validation()
 
     def parameters(self):
+        """Возвращает словарь параметров, введённых пользователем."""
         return {
             "osm_folder": self.osm_path.filePath().strip(),
             "adm_file": self.adm_shp.filePath().strip(),
@@ -45,11 +49,13 @@ class ClipReprojectDialog(QtWidgets.QDialog, FORM_CLASS):
         }
 
     def schedule_validation(self, *_):
+        """Запускает отложенную проверку параметров."""
         self.ok_button.setEnabled(False)
         self.validation_status.setText("Проверка данных…")
         self.timer.start()
 
     def validate_inputs(self):
+        """Проверяет входные данные и возвращает текст ошибки."""
         try:
             Processor.validate(self.parameters())
         except ValueError as error:
@@ -62,15 +68,18 @@ class ClipReprojectDialog(QtWidgets.QDialog, FORM_CLASS):
         return ""
 
     def refresh_validation(self):
+        """Обновляет статус проверки и доступность кнопки OK."""
         error = self.validate_inputs()
         self.ok_button.setEnabled(not error)
         self.validation_status.setText(error or "Данные проверены. Можно начать обработку.")
         return not error
 
     def showEvent(self, event):
+        """Проверяет параметры при открытии диалогового окна."""
         super().showEvent(event)
         self.refresh_validation()
 
     def accept(self):
+        """Подтверждает ввод при успешной проверке данных."""
         if self.refresh_validation():
             super().accept()
