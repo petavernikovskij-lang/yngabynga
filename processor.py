@@ -15,8 +15,22 @@ from qgis.core import (
 
 
 class Processor:
+    """Проверка входных данных и выполнение геообработки."""
+
     @staticmethod
     def validate(params, create_output=False):
+        """Проверяет входные параметры геообработки.
+
+        Args:
+            params: Словарь входных параметров.
+            create_output: Признак создания папки результата.
+
+        Returns:
+            Слой границ, входные слои, целевая CRS и папка результата.
+
+        Raises:
+            ValueError: При некорректных входных данных.
+        """
         osm = params["osm_folder"].strip()
         adm = params["adm_file"].strip()
         field = params["field_name"].strip()
@@ -87,6 +101,18 @@ class Processor:
 
     @staticmethod
     def process(params, progress=None):
+        """Выполняет обрезку и перепроецирование слоёв.
+
+        Args:
+            params: Параметры геообработки.
+            progress: Индикатор прогресса выполнения.
+
+        Returns:
+            Количество обработанных слоёв.
+
+        Raises:
+            ValueError: При некорректных данных или результате.
+        """
         boundary, layers, crs, output = Processor.validate(params, create_output=True)
         total = 1 + 2 * len(layers)
         step = 0
