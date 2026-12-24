@@ -21,23 +21,18 @@
  *                                                                         *
  ***************************************************************************/
 """
-from qgis.PyQt.QtCore import QLocale, QTranslator, QCoreApplication
-from qgis.core import QgsSettings
-from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction
 
-# Import the code for the dialog
-from .clip_reproject_dialog import ClipReprojectDialog
-import os.path
 import os
-import processing
 
-from qgis.core import (
-    QgsVectorLayer,
-    QgsCoordinateReferenceSystem,
-    QgsProject
-)
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.core import QgsSettings
+from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QAction, QMessageBox
+
+from .clip_reproject_dialog import ClipReprojectDialog
+from .error_handling import execute_with_feedback
+from .processor import Processor
+
 
 class ClipReproject:
     """QGIS Plugin Implementation."""
@@ -55,11 +50,8 @@ class ClipReproject:
         # initialize plugin directory
         self.plugin_dir = os.path.dirname(__file__)
         # initialize locale
-        locale = QgsSettings().value('locale/userLocale', QLocale().name())[0:2]
-        locale_path = os.path.join(
-            self.plugin_dir,
-            'i18n',
-            '{}.qm'.format(locale))
+        locale = QgsSettings().value("locale/userLocale", QLocale().name())[0:2]
+        locale_path = os.path.join(self.plugin_dir, "i18n", "{}.qm".format(locale))
 
         if os.path.exists(locale_path):
             self.translator = QTranslator()
@@ -68,7 +60,7 @@ class ClipReproject:
 
         # Declare instance attributes
         self.actions = []
-        self.menu = self.tr(u'&Clip Reproject')
+        self.menu = self.tr("&Clip Reproject")
 
         # Check if plugin was started the first time in current QGIS session
         # Must be set in initGui() to survive plugin reloads
@@ -87,8 +79,7 @@ class ClipReproject:
         :rtype: QString
         """
         # noinspection PyTypeChecker,PyArgumentList,PyCallByClass
-        return QCoreApplication.translate('ClipReproject', message)
-
+        return QCoreApplication.translate("ClipReproject", message)
 
     def add_action(
         self,
@@ -100,7 +91,8 @@ class ClipReproject:
         add_to_toolbar=True,
         status_tip=None,
         whats_this=None,
-        parent=None):
+        parent=None,
+    ):
         """Add a toolbar icon to the toolbar.
 
         :param icon_path: Path to the icon for this action. Can be a resource
@@ -156,9 +148,7 @@ class ClipReproject:
             self.iface.addToolBarIcon(action)
 
         if add_to_menu:
-            self.iface.addPluginToMenu(
-                self.menu,
-                action)
+            self.iface.addPluginToMenu(self.menu, action)
 
         self.actions.append(action)
 
@@ -167,234 +157,47 @@ class ClipReproject:
     def initGui(self):
         """Create the menu entries and toolbar icons inside the QGIS GUI."""
 
-        icon_path = os.path.join(os.path.dirname(__file__), 'icon.png')
+        icon_path = os.path.join(os.path.dirname(__file__), "icon.png")
         self.add_action(
             icon_path,
-            text=self.tr(u'Clip Reproject'),
+            text=self.tr("Clip Reproject"),
             callback=self.run,
-            parent=self.iface.mainWindow())
+            parent=self.iface.mainWindow(),
+        )
 
         # will be set False in run()
         self.first_start = True
 
-
     def unload(self):
         """Removes the plugin menu item and icon from QGIS GUI."""
         for action in self.actions:
-            self.iface.removePluginMenu(
-                self.tr(u'&Clip Reproject'),
-                action)
+            self.iface.removePluginMenu(self.tr("&Clip Reproject"), action)
             self.iface.removeToolBarIcon(action)
 
-
     def run(self):
-        """Run method that performs all the real work"""
-
-        # Create the dialog with elements (after translation) and keep reference
-        # Only create GUI ONCE in callback, so that it will only load when the plugin is started
-        if self.first_start == True:
+        """Show the dialog, collect parameters and call the data processor."""
+        if self.first_start:
             self.first_start = False
             self.dlg = ClipReprojectDialog()
 
-        # show the dialog
         self.dlg.show()
-        # Run the dialog event loop
-        result = self.dlg.exec_()
-        # See if OK was pressed
-        if result:
-            try:
-                # Получаем значения из формы
-                osm_folder = self.dlg.osm_path.filePath()
-                adm_file = self.dlg.adm_shp.filePath()
-                field_name = self.dlg.field_name.text().strip()
-                field_value = self.dlg.field_value.text().strip()
-                epsg_text = self.dlg.epsg_code.text().strip()
-                output_folder = self.dlg.result_path.filePath()
+        if not self.dlg.exec_():
+            return
 
-                # Проверяем заполнение полей
-                if not all([
-                    osm_folder,
-                    adm_file,
-                    epsg_text,
-                    output_folder
-                ]):
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Ошибка",
-                        "Заполните все поля."
-                    )
-                    return
+        params = {
+            "osm_folder": self.dlg.osm_path.filePath(),
+            "adm_file": self.dlg.adm_shp.filePath(),
+            "field_name": self.dlg.field_name.text().strip(),
+            "field_value": self.dlg.field_value.text().strip(),
+            "epsg_text": self.dlg.epsg_code.text().strip(),
+            "output_folder": self.dlg.result_path.filePath(),
+        }
 
-                # Проверяем EPSG
-                try:
-                    epsg = int(epsg_text)
-                except ValueError:
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Ошибка",
-                        "EPSG-код должен быть целым числом."
-                    )
-                    return
+        processed_count = execute_with_feedback(self.dlg, Processor.process, params)
+        if processed_count is None:
+            return
 
-                target_crs = QgsCoordinateReferenceSystem(
-                    "EPSG:{}".format(epsg)
-                )
-
-                if not target_crs.isValid():
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Ошибка",
-                        "Указан некорректный EPSG-код."
-                    )
-                    return
-
-                # Загружаем слой административных границ
-                adm_layer = QgsVectorLayer(
-                    adm_file,
-                    "administrative_boundary",
-                    "ogr"
-                )
-
-                if not adm_layer.isValid():
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Ошибка",
-                        "Не удалось открыть файл административных границ."
-                    )
-                    return
-
-               
-                # Если фильтр заполнен, ищем нужную территорию
-                if field_name and field_value:
-                    field_names = [f.name() for f in adm_layer.fields()]
-
-                    if field_name not in field_names:
-                        QMessageBox.warning(
-                            self.dlg,
-                            "Ошибка",
-                            "В слое границ нет поля '{}'.".format(field_name)
-                        )
-                        return
-
-                    safe_value = field_value.replace("'", "''")
-                    expression = "\"{}\" = '{}'".format(
-                        field_name,
-                        safe_value
-                    )
-                    adm_layer.selectByExpression(expression)
-                    if adm_layer.selectedFeatureCount() == 0:
-                        QMessageBox.warning(
-                            self.dlg,
-                            "Ошибка",
-                            "По заданному значению территория не найдена."
-                        )
-                        return
-                else:
-                    # Без фильтра используем все объекты слоя границ
-                    adm_layer.selectAll()
-
-
-                # Сохраняем выбранную границу во временный слой
-                selected = processing.run(
-                    "native:saveselectedfeatures",
-                    {
-                        "INPUT": adm_layer,
-                        "OUTPUT": "TEMPORARY_OUTPUT"
-                    }
-                )["OUTPUT"]
-
-                # Создаём папку результата, если её ещё нет
-                os.makedirs(output_folder, exist_ok=True)
-
-                processed_count = 0
-
-                # Обрабатываем все SHP-файлы в выбранной папке
-                for file_name in os.listdir(osm_folder):
-
-                    if not file_name.lower().endswith(".shp"):
-                        continue
-
-                    input_path = os.path.join(
-                        osm_folder,
-                        file_name
-                    )
-
-                    layer = QgsVectorLayer(
-                        input_path,
-                        file_name,
-                        "ogr"
-                    )
-
-                    if not layer.isValid():
-                        continue
-
-                    base_name = os.path.splitext(file_name)[0]
-
-                    clipped_path = os.path.join(
-                        output_folder,
-                        base_name + "_clip.gpkg"
-                    )
-
-                    final_path = os.path.join(
-                        output_folder,
-                        base_name + "_gsk2011.gpkg"
-                    )
-
-                    # Обрезаем слой по выбранной территории
-                    processing.run(
-                        "native:clip",
-                        {
-                            "INPUT": layer,
-                            "OVERLAY": selected,
-                            "OUTPUT": clipped_path
-                        }
-                    )
-
-                    # Перепроецируем в указанную систему координат
-                    processing.run(
-                        "native:reprojectlayer",
-                        {
-                            "INPUT": clipped_path,
-                            "TARGET_CRS": target_crs,
-                            "OUTPUT": final_path
-                        }
-                    )
-
-                    # Добавляем готовый слой в проект QGIS
-                    result_layer = QgsVectorLayer(
-                        final_path,
-                        base_name + "_gsk2011",
-                        "ogr"
-                    )
-
-                    if result_layer.isValid():
-                        QgsProject.instance().addMapLayer(result_layer)
-
-                    # Промежуточный файл больше не нужен
-                    try:
-                        os.remove(clipped_path)
-                    except OSError:
-                        pass
-
-                    processed_count += 1
-
-                if processed_count == 0:
-                    QMessageBox.warning(
-                        self.dlg,
-                        "Готово",
-                        "В выбранной папке не найдено SHP-файлов."
-                    )
-                    return
-
-                    QMessageBox.information(
-                        self.dlg,
-                        "Готово",
-                        "Обработано слоёв: {}".format(processed_count)
-                )
-
-            except Exception as e:
-                QMessageBox.critical(
-                    self.dlg,
-                    "Ошибка",
-                    str(e)
-                )
+        if processed_count == 0:
+            QMessageBox.warning(self.dlg, "Готово", "В выбранной папке не найдено SHP-файлов.")
+        else:
+            QMessageBox.information(self.dlg, "Готово", f"Обработано слоёв: {processed_count}")
