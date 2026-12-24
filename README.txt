@@ -1,19 +1,32 @@
-# README – Standalone qgis2web Export
+Plugin Builder Results
 
-This export is completely "self-contained".
+Your plugin ClipReproject was created in:
+    C:/Users/Степан/AppData/Roaming/QGIS/QGIS3/profiles/default/python/plugins\clip_reproject
 
-To view the map, simply open "index.html" by double-clicking it.
-No web server or additional software is required.
+Your QGIS plugin directory is located at:
+    C:/Users/Степан/AppData/Roaming/QGIS/QGIS3/profiles/default/python/plugins
 
-The map works because all the required JavaScript libraries are included
-in the export. The application loads the GeoJSON layer data and their styles
-directly from the local files.
+What's Next:
 
-## Publishing on a Website
+  * Copy the entire directory containing your new plugin to the QGIS plugin
+    directory
 
-If you upload the entire folder to a web server, the map will work 
-immediately by opening the "index.html" file.
+  * Compile the resources file using pyrcc5
 
-Example:
+  * Run the tests (``make test``)
 
-"https://www.example.com/my-map/index.html"
+  * Test the plugin by enabling it in the QGIS plugin manager
+
+  * Customize it by editing the implementation file: ``clip_reproject.py``
+
+  * Create your own custom icon, replacing the default icon.png
+
+  * Modify your user interface by opening ClipReproject_dialog_base.ui in Qt Designer
+
+  * You can use the Makefile to compile your Ui and resource files when
+    you make changes. This requires GNU make (gmake)
+
+For more information, see the PyQGIS Developer Cookbook at:
+http://www.qgis.org/pyqgis-cookbook/index.html
+
+(C) 2011-2018 GeoApt LLC - geoapt.com
